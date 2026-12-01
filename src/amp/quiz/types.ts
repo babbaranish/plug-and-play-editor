@@ -18,6 +18,12 @@ export interface AmpQuizQuestion {
     readonly answer: string;
     /** Shown under the question once it is answered, right or wrong. */
     readonly explanation?: string;
+    /**
+     * Optional picture between the question and its choices: an absolute
+     * https URL. Shown in a 3:1 frame across the quiz, scaled to fit inside
+     * it (never cropped), since AMP needs an image's size up front.
+     */
+    readonly image?: string;
 }
 
 export interface AmpQuizConfig {
@@ -28,6 +34,10 @@ export interface AmpQuizConfig {
      * keeps its columns on narrow screens too, so 3 suits short choices.
      */
     readonly columns?: 1 | 2 | 3;
+    /** The button under each question that moves on to the next one (and, after the last, to the score). Default `'Next'`. */
+    readonly nextText?: string;
+    /** Background of the quiz card, a hex colour. Default `'#f5f3ff'` (light lavender). */
+    readonly cardColor?: string;
     /** Shown under a question answered right. Default `'Correct!'`. */
     readonly correctMessage?: string;
     /** Shown under a question answered wrong, followed by "The answer is …". Default `'Not quite.'`. */
@@ -68,11 +78,15 @@ export interface NormalizedAmpQuizQuestion {
     /** Position of `answer` in `options`, from 0. */
     readonly answerIndex: number;
     readonly explanation: string;
+    /** '' when the question has no picture. */
+    readonly image: string;
 }
 
 export interface NormalizedAmpQuizConfig {
     readonly questions: readonly NormalizedAmpQuizQuestion[];
     readonly columns: 1 | 2 | 3;
+    readonly nextText: string;
+    readonly cardColor: string;
     readonly correctMessage: string;
     readonly wrongMessage: string;
     readonly scoreText: string;

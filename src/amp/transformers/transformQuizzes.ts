@@ -1,6 +1,6 @@
 import type { AmpTransformer } from '../types';
 import { AMP_QUIZ_CLASS, readAmpQuizConfig } from '../quiz/quizConfig';
-import { renderAmpQuiz } from '../quiz/quizRenderer';
+import { quizCss, renderAmpQuiz } from '../quiz/quizRenderer';
 
 /**
  * Replaces each quiz block with its AMP quiz, generated from the settings
@@ -22,5 +22,6 @@ export const transformQuizzes: AmpTransformer = (root, ctx) => {
         const quiz = renderAmpQuiz(read.config, ctx.doc, index);
         block.replaceWith(quiz);
         ctx.finalize(quiz);
+        ctx.addCss(quizCss(read.config, index));
     }
 };

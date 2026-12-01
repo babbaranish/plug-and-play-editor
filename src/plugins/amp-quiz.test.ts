@@ -127,6 +127,33 @@ describe('the quiz dialog', () => {
         expect(block.hasAttribute('data-button-color')).toBe(false);
     });
 
+    it('sets a picture per question, the Next text and the card colour; new quizzes start centred', () => {
+        const ed = mount('<p>x</p>');
+        ed.toolbar.querySelector<HTMLButtonElement>('button[title="Insert AMP Quiz"]')!.click();
+        expect(modal(ed).querySelector<HTMLInputElement>('[name="cardColor"]')!.value).toBe('#f5f3ff');
+        set(items(ed)[0], 'image', 'https://example.com/mars.png');
+        set(modal(ed), 'nextText', 'Continue');
+        save(ed);
+        const block = ed.editorArea.querySelector('.play-editor-amp-quiz')!;
+        const stored = readStoredAmpQuizConfig(block);
+        expect((stored.questions as { image?: string }[])[0].image).toBe('https://example.com/mars.png');
+        expect(stored.nextText).toBe('Continue');
+        // The default background isn't stored.
+        expect(block.hasAttribute('data-card-color')).toBe(false);
+        expect(stored.style).toEqual({ buttonAlign: 'center', buttonRadius: 8, fieldRadius: 8 });
+
+        block.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        set(modal(ed), 'cardColor', '#eef2ff');
+        set(items(ed)[0], 'image', 'http://example.com/mars.png');
+        save(ed);
+        expect(modal(ed).textContent).toContain('Question 1: The image must be an absolute https URL.');
+        set(items(ed)[0], 'image', '');
+        save(ed);
+        const saved = ed.editorArea.querySelector('.play-editor-amp-quiz')!;
+        expect(saved.getAttribute('data-card-color')).toBe('#eef2ff');
+        expect(saved.querySelector('[data-image]')).toBeNull();
+    });
+
     it('flags an answer that is not one of the choices, and does not save', () => {
         const ed = mount('<p>x</p>');
         const block = addAmpQuiz(ed, quiz)!;
@@ -218,34 +245,46 @@ describe('the quiz in the side preview', () => {
         const frame = draw(quiz);
         expect(frame.textContent).not.toContain('This email has a quiz');
         expect(frame.querySelector('amp-selector, [on], [data-amp-bind-hidden]')).toBeNull();
-        expect(visible(frame)).toEqual(['1. What is the capital of France?', '2. Which planet is red?']);
+        // The first question only, with letters before its choices.
+        expect(visible(frame)).toEqual(['Question 1/2', 'What is the capital of France?', 'A', 'London', 'B', 'Paris', 'C', 'Berlin']);
+        // With the quiz's rules for a picked choice.
+        expect(frame.querySelector('style')!.textContent).toContain('.pe-qz-1 .pe-qz-right[selected]');
     });
 
     it('draws the choices as a grid when the quiz has several per row', () => {
         const frame = draw({ ...quiz, columns: 2 });
         const choices = frame.querySelector('[data-pe-option]')!.parentElement!;
-        expect(choices.getAttribute('style')).toBe('display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px');
+        expect(choices.getAttribute('style')).toBe('display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px');
     });
 
-    it('plays the quiz: feedback, locking, then the score', () => {
+    it('plays the quiz: feedback and locking, Next, then the score', () => {
         const frame = draw({ ...quiz, action: 'https://example.com/api/quiz' });
-        const options = (q: number) => Array.from(frame.querySelectorAll('[data-pe-question]')[q].querySelectorAll('[data-pe-option]'));
-        const button = frame.querySelector('button')!;
-        expect(button.disabled).toBe(true);
+        const question = (q: number) => frame.querySelectorAll('[data-pe-question]')[q];
+        const options = (q: number) => Array.from(question(q).querySelectorAll('[data-pe-option]'));
+        const next = (q: number) => question(q).querySelector<HTMLButtonElement>('[data-pe-next]')!;
+        const submit = frame.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        expect(next(0).disabled).toBe(true);
 
         playQuizClick(options(0)[0]); // London: wrong
         expect(visible(frame)).toEqual([
-            '1. What is the capital of France?', ' ✗', ' ✓', 'Not quite. The answer is Paris.', '2. Which planet is red?',
+            'Question 1/2', 'What is the capital of France?', '✗', 'London', '✓', 'Paris', 'C', 'Berlin', 'Not quite. The answer is Paris.',
         ]);
+        expect(options(0)[0].hasAttribute('selected')).toBe(true);
+        expect(next(0).disabled).toBe(false);
         playQuizClick(options(0)[1]); // locked: ignored
-        expect(frame.querySelectorAll('[data-pe-question]')[0].getAttribute('data-pe-chosen')).toBe('1');
-        expect(button.disabled).toBe(true);
+        expect(question(0).getAttribute('data-pe-chosen')).toBe('1');
+        expect(options(0)[1].hasAttribute('selected')).toBe(false);
 
+        playQuizClick(next(0));
+        expect(visible(frame).slice(0, 2)).toEqual(['Question 2/2', 'Which planet is red?']);
+        expect(next(1).disabled).toBe(true);
         playQuizClick(options(1)[1]); // Mars: right
         expect(visible(frame)).toContain('Correct!');
         expect(visible(frame)).toContain('Iron oxide dust.');
-        expect(visible(frame)).toContain('Your score: 1 / 2');
-        expect(button.disabled).toBe(false);
+        expect(submit.disabled).toBe(false);
+
+        playQuizClick(next(1));
+        expect(visible(frame)).toEqual(['Your score: 1 / 2', '1']);
         // Nothing is sent from the preview.
         expect(frame.querySelector('[action-xhr], input[type="hidden"]')).toBeNull();
     });

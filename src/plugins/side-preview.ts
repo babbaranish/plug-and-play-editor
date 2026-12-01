@@ -6,7 +6,7 @@ import { DEFAULT_SAMPLE_DATA } from './preview';
 import { AMP_FORM_CLASS, readAmpFormConfig } from '../amp/forms/formConfig';
 import { renderAmpForm } from '../amp/forms/formRenderer';
 import { AMP_QUIZ_CLASS, readAmpQuizConfig } from '../amp/quiz/quizConfig';
-import { renderAmpQuiz } from '../amp/quiz/quizRenderer';
+import { quizCss, renderAmpQuiz } from '../amp/quiz/quizRenderer';
 import { AMP_FEEDBACK_CLASS, readAmpFeedbackConfig } from '../amp/feedback/feedbackConfig';
 import { feedbackCss, renderAmpFeedback } from '../amp/feedback/feedbackRenderer';
 import { AMP_POLL_CLASS, readAmpPollConfig } from '../amp/poll/pollConfig';
@@ -171,7 +171,12 @@ function drawAmpQuizzes(root: DocumentFragment): void {
         index++;
         const read = readAmpQuizConfig(block);
         if ('issues' in read) return;
-        block.replaceWith(forPreview(renderAmpQuiz(read.config, document, index, { preview: true })));
+        const quiz = forPreview(renderAmpQuiz(read.config, document, index, { preview: true }));
+        // The same rules as the email's stylesheet, for how a picked choice looks.
+        const style = document.createElement('style');
+        style.textContent = quizCss(read.config, index);
+        quiz.prepend(style);
+        block.replaceWith(quiz);
     });
 }
 
@@ -361,16 +366,27 @@ const PICKED_OUTLINE = '1px solid rgba(0, 0, 0, 0.7)';
 
 /**
  * Acts out a click on a drawn quiz in the preview, as amp-bind does in the
- * email: the first pick locks the question and shows its marks and feedback;
- * once every question is answered, the score shows and submit is enabled.
+ * email: the first pick locks the question, swaps the letters for its marks,
+ * shows the feedback and enables Next; Next shows the following question,
+ * and after the last, the score (with submit enabled).
  */
 export function playQuizClick(target: Element): void {
+    const next = target.closest('[data-pe-next]');
+    if (next) {
+        const to = next.getAttribute('data-pe-next');
+        next.closest('[data-pe-quiz]')?.querySelectorAll<HTMLElement>('[data-pe-page]').forEach((page) => {
+            page.hidden = page.getAttribute('data-pe-page') !== to;
+        });
+        return;
+    }
     const option = target.closest('[data-pe-option]');
     const question = option?.closest('[data-pe-question]');
     const quiz = question?.closest('[data-pe-quiz]');
     if (!option || !question || !quiz || question.hasAttribute('data-pe-chosen')) return;
     question.setAttribute('data-pe-chosen', option.getAttribute('data-pe-option') ?? '');
-    (option as HTMLElement).style.outline = PICKED_OUTLINE;
+    // As amp-selector marks the picked choice; the quiz's rules style it.
+    option.setAttribute('selected', '');
+    question.querySelectorAll<HTMLButtonElement>('[data-pe-enable="answered"]').forEach((el) => { el.disabled = false; });
 
     let score = 0;
     let done = true;
@@ -381,15 +397,17 @@ export function playQuizClick(target: Element): void {
         else if (chosen === answer) score++;
         q.querySelectorAll<HTMLElement>('[data-pe-when]').forEach((el) => {
             const when = el.getAttribute('data-pe-when');
-            const show = chosen !== null && (
-                when === 'answered' ||
-                (when === 'correct' && chosen === answer) ||
-                (when === 'wrong' && chosen !== answer) ||
-                (when === 'chosen' && el.closest('[data-pe-option]')?.getAttribute('data-pe-option') === chosen));
+            const isChosen = el.closest('[data-pe-option]')?.getAttribute('data-pe-option') === chosen;
+            const show = when === 'unanswered' ? chosen === null
+                : when === 'unchosen' ? chosen === null || !isChosen
+                    : chosen !== null && (
+                        when === 'answered' ||
+                        (when === 'correct' && chosen === answer) ||
+                        (when === 'wrong' && chosen !== answer) ||
+                        (when === 'chosen' && isChosen));
             el.hidden = !show;
         });
     });
-    quiz.querySelectorAll<HTMLElement>('[data-pe-when="complete"]').forEach((el) => { el.hidden = !done; });
     quiz.querySelectorAll('[data-pe-score]').forEach((el) => { el.textContent = String(score); });
     quiz.querySelectorAll<HTMLButtonElement>('[data-pe-enable="complete"]').forEach((el) => { el.disabled = !done; });
 }

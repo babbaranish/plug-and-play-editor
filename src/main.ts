@@ -119,20 +119,24 @@ document.getElementById('add-amp-form')?.addEventListener('click', () => {
 // The AMP quiz JavaScript API.
 document.getElementById('add-amp-quiz')?.addEventListener('click', () => {
     try {
+        // One question at a time on a card, choices two to a row, then the score.
         addAmpQuiz(editor, {
             questions: [
-                { question: 'What is the capital of France?', options: ['London', 'Paris', 'Berlin'], answer: 'Paris' },
                 {
-                    question: 'Which planet is known as the Red Planet?',
-                    options: ['Venus', 'Mars', 'Jupiter'],
-                    answer: 'Mars',
-                    explanation: 'Iron oxide dust on its surface makes Mars look red.',
+                    question: 'Which of these usually lifts open rates?',
+                    options: ['A longer subject line', 'A personalised subject line', 'More images', 'Sending at midnight'],
+                    answer: 'A personalised subject line',
+                },
+                {
+                    question: 'What is the full form of AMP?',
+                    options: ['Amplified Mobile Pages', 'Accelerated Mobile Pages', 'Application Mobile Pages', 'Android Mobile Pages'],
+                    answer: 'Accelerated Mobile Pages',
+                    explanation: 'AMP started as a way to make mobile web pages load fast.',
                 },
             ],
-            correctMessage: 'Correct!',
-            wrongMessage: 'Not quite.',
+            columns: 2,
             fallbackUrl: 'https://example.com/quiz',
-            style: { buttonColor: '#d63736', fieldRadius: 8, maxWidth: 480 },
+            style: { buttonColor: '#7c6cf0', buttonAlign: 'center', buttonRadius: 8, fieldRadius: 8, fieldBorderColor: '#e2e8f0', maxWidth: 520 },
         });
     } catch (err) {
         if (err instanceof AmpQuizConfigError) console.error(err.issues);

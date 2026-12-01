@@ -12,11 +12,16 @@ export const AMP_QUIZ_QUESTION_ATTR = 'data-amp-question';
 
 export const DEFAULT_QUIZ_FALLBACK_TEXT = 'This email has a quiz you can take in an email app that supports interactive email, such as Gmail.';
 
+/** The quiz card's background when none is set: a light lavender. */
+export const DEFAULT_QUIZ_CARD_COLOR = '#f5f3ff';
+
 /** Choices per row: `data-columns="2"`. A number, so it is stored apart from the text settings. */
 const COLUMNS_ATTR = 'data-columns';
 
 /** Quiz text settings and the block attributes that hold them, in the order they are written. */
 const QUIZ_ATTRS = [
+    ['nextText', 'data-next-text'],
+    ['cardColor', 'data-card-color'],
     ['correctMessage', 'data-correct-message'],
     ['wrongMessage', 'data-wrong-message'],
     ['scoreText', 'data-score-text'],
@@ -31,7 +36,7 @@ const QUIZ_ATTRS = [
 ] as const;
 
 /** Question settings beside the question text: `<div data-amp-question="…" data-options="A | B" data-answer="B">`. */
-const QUESTION_ATTRS = ['data-options', 'data-answer', 'data-explanation'] as const;
+const QUESTION_ATTRS = ['data-options', 'data-answer', 'data-explanation', 'data-image'] as const;
 
 /** Every attribute the stored quiz uses on its block, for code that copies blocks (paste clean-up). */
 export const AMP_QUIZ_BLOCK_ATTRS: readonly string[] = [
@@ -60,9 +65,14 @@ export function normalizeAmpQuizConfig(config: AmpQuizConfig): NormalizedAmpQuiz
         questions: config.questions.map(q => {
             const options = q.options.map(o => o.trim());
             const answer = q.answer.trim();
-            return { question: q.question.trim(), options, answer, answerIndex: options.indexOf(answer), explanation: q.explanation?.trim() ?? '' };
+            return {
+                question: q.question.trim(), options, answer, answerIndex: options.indexOf(answer),
+                explanation: q.explanation?.trim() ?? '', image: q.image?.trim() ?? '',
+            };
         }),
         columns: config.columns ?? 1,
+        nextText: config.nextText?.trim() || 'Next',
+        cardColor: config.cardColor?.trim().toLowerCase() || DEFAULT_QUIZ_CARD_COLOR,
         correctMessage: config.correctMessage?.trim() || 'Correct!',
         wrongMessage: config.wrongMessage?.trim() || 'Not quite.',
         scoreText: config.scoreText?.trim() || 'Your score:',
@@ -125,6 +135,7 @@ export function writeAmpQuizSettings(block: Element, config: AmpQuizConfig): Ele
         el.setAttribute('data-options', formatAmpQuizChoices(q.options));
         el.setAttribute('data-answer', q.answer);
         if (q.explanation) el.setAttribute('data-explanation', q.explanation);
+        if (q.image) el.setAttribute('data-image', q.image);
         return el;
     });
 }
@@ -167,6 +178,8 @@ export function readStoredAmpQuizConfig(block: Element): Record<string, unknown>
         if (answer !== null) q.answer = answer;
         const explanation = el.getAttribute('data-explanation');
         if (explanation !== null) q.explanation = explanation;
+        const image = el.getAttribute('data-image');
+        if (image !== null) q.image = image;
         for (const attr of Array.from(el.attributes)) {
             if (isUnknownSetting(attr.name, knownQuestion)) q[settingName(attr.name)] = attr.value;
         }

@@ -7,14 +7,26 @@ export const MIN_CHOICES = 2;
 export const MAX_CHOICES = 6;
 
 const CONFIG_KEYS = new Set([
-    'questions', 'columns', 'correctMessage', 'wrongMessage', 'scoreText', 'action', 'submitText', 'successMessage',
+    'questions', 'columns', 'nextText', 'cardColor', 'correctMessage', 'wrongMessage', 'scoreText', 'action', 'submitText', 'successMessage',
     'errorMessage', 'submittingMessage', 'fallbackText', 'fallbackUrl', 'fallbackLinkText', 'style',
 ]);
-const QUESTION_KEYS = new Set(['question', 'options', 'answer', 'explanation']);
+const QUESTION_KEYS = new Set(['question', 'options', 'answer', 'explanation', 'image']);
 const TEXT_KEYS = [
-    'correctMessage', 'wrongMessage', 'scoreText', 'submitText', 'successMessage',
+    'nextText', 'correctMessage', 'wrongMessage', 'scoreText', 'submitText', 'successMessage',
     'errorMessage', 'submittingMessage', 'fallbackText', 'fallbackLinkText',
 ] as const;
+
+const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/** An absolute https URL with nothing that could break out of an attribute. */
+function isHttpsUrl(value: unknown): boolean {
+    if (typeof value !== 'string' || /[\s"'<>`]/.test(value.trim())) return false;
+    try {
+        return new URL(value.trim()).protocol === 'https:';
+    } catch {
+        return false;
+    }
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -42,6 +54,9 @@ function checkQuestion(q: unknown, path: string, issues: AmpQuizConfigIssue[]): 
     }
     if (q.explanation !== undefined && typeof q.explanation !== 'string') {
         issues.push({ path: `${path}.explanation`, message: 'explanation must be text.' });
+    }
+    if (q.image !== undefined && q.image !== '' && !isHttpsUrl(q.image)) {
+        issues.push({ path: `${path}.image`, message: 'The image must be an absolute https URL.' });
     }
 
     const options = q.options;
@@ -88,6 +103,10 @@ export function validateAmpQuizConfig(config: unknown): AmpQuizConfigIssue[] {
 
     if (config.columns !== undefined && config.columns !== 1 && config.columns !== 2 && config.columns !== 3) {
         issues.push({ path: 'columns', message: 'columns (choices per row) must be 1, 2 or 3.' });
+    }
+
+    if (config.cardColor !== undefined && (typeof config.cardColor !== 'string' || !HEX_COLOR.test(config.cardColor.trim()))) {
+        issues.push({ path: 'cardColor', message: 'cardColor must be a hex color such as #f5f3ff.' });
     }
 
     for (const key of TEXT_KEYS) {

@@ -218,7 +218,9 @@ function checkAccordion(acc: Element, ctx: AmpContext): void {
 export function validateAmp(root: ParentNode, ctx: AmpContext): void {
     for (const el of Array.from(root.querySelectorAll('*'))) {
         const tag = el.tagName;
-        const inForm = FORM_TAGS.has(tag) && el.closest('form') !== null;
+        // A generated button that only changes state (a quiz's Next) needs no form.
+        const stateButton = tag === 'BUTTON' && el.getAttribute('type') === 'button' && /^tap:AMP\.setState\(/.test(el.getAttribute('on') ?? '');
+        const inForm = FORM_TAGS.has(tag) && (el.closest('form') !== null || stateButton);
         if (!ALLOWED_TAGS.has(tag) && !GENERATED_TAGS.has(tag) && !inForm) {
             ctx.report('error', 'invalid-element', FORM_TAGS.has(tag)
                 ? `<${tag.toLowerCase()}> is only allowed inside a form.`

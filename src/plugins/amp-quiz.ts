@@ -12,6 +12,7 @@ import {
     AMP_QUIZ_CLASS,
     AMP_QUIZ_SUMMARY_ATTR,
     AmpQuizConfigError,
+    DEFAULT_QUIZ_CARD_COLOR,
     formatAmpQuizChoices,
     parseAmpQuizChoices,
     parseAmpQuizConfig,
@@ -42,6 +43,13 @@ const STARTER_QUESTIONS: AmpQuizQuestion[] = [
     { question: 'Which planet is known as the Red Planet?', options: ['Venus', 'Mars', 'Jupiter'], answer: 'Mars' },
 ];
 
+/**
+ * How a quiz made from the toolbar starts out, under the plugin's default
+ * design: the card's look, its buttons centred. Stored with the quiz like
+ * any design setting, so it can be changed in the dialog.
+ */
+const STARTER_STYLE: AmpFormStyle = { buttonAlign: 'center', buttonRadius: 8, fieldRadius: 8 };
+
 const COLUMN_CHOICES = [
     { value: '1', label: '1 (a list)' },
     { value: '2', label: '2 (a grid)' },
@@ -50,11 +58,11 @@ const COLUMN_CHOICES = [
 
 /** In the quiz dialog, the form design settings say what they style in a quiz. */
 const QUIZ_DESIGN_LABELS = {
-    buttonColor: 'Submit button color',
-    buttonTextColor: 'Submit button text',
-    buttonRadius: 'Submit button corners (px)',
-    buttonAlign: 'Submit button position',
-    buttonFullWidth: 'Full-width submit button',
+    buttonColor: 'Button color',
+    buttonTextColor: 'Button text',
+    buttonRadius: 'Button corners (px)',
+    buttonAlign: 'Button position',
+    buttonFullWidth: 'Full-width buttons',
     fieldBorderColor: 'Choice border',
     fieldBackground: 'Choice background',
     fieldRadius: 'Choice corners (px)',
@@ -62,7 +70,7 @@ const QUIZ_DESIGN_LABELS = {
     labelBold: 'Bold questions',
     successColor: 'Right answer color',
     errorColor: 'Wrong answer color',
-    fieldSpacing: 'Space between questions (px)',
+    fieldSpacing: 'Space above the button (px)',
 } as const;
 
 function insertQuiz(editor: Editor, config: unknown, after: Element | null, defaultStyle?: AmpFormStyle): HTMLElement | null {
@@ -101,6 +109,7 @@ function itemFromQuestion(q: Partial<AmpQuizQuestion>): ModalListItem {
         options: Array.isArray(q.options) ? formatAmpQuizChoices(q.options) : '',
         answer: q.answer ?? '',
         explanation: q.explanation ?? '',
+        image: q.image ?? '',
     };
 }
 
@@ -111,6 +120,7 @@ function questionFromItem(item: ModalListItem): AmpQuizQuestion {
         answer: item.answer.trim(),
     };
     if (item.explanation.trim()) q.explanation = item.explanation.trim();
+    if (item.image.trim()) q.image = item.image.trim();
     return q as AmpQuizQuestion;
 }
 
@@ -137,6 +147,7 @@ function questionsList(questions: readonly Partial<AmpQuizQuestion>[]): ModalLis
             { name: 'options', label: 'Choices (separate with |)', placeholder: 'Venus | Mars | Jupiter' },
             { name: 'answer', label: 'Correct answer', placeholder: 'One of the choices' },
             { name: 'explanation', label: 'Explanation (optional)', placeholder: 'Shown after answering' },
+            { name: 'image', label: 'Image URL (optional, https)', type: 'url', placeholder: 'https://example.com/question.png' },
         ],
         itemHint: (item) => {
             const issue = validateAmpQuizConfig({ questions: [questionFromItem(item)] })[0];
@@ -156,7 +167,9 @@ function openQuizDialog(editor: Editor, block: Element | null, insertAfter: Elem
     const questions = Array.isArray(stored.questions) && stored.questions.length
         ? stored.questions as Partial<AmpQuizQuestion>[]
         : STARTER_QUESTIONS;
-    const style = block ? startingStyle(stored.style) : normalizeAmpFormStyle(defaultStyle);
+    const style = block ? startingStyle(stored.style) : normalizeAmpFormStyle({ ...STARTER_STYLE, ...defaultStyle });
+    const cardColor = typeof stored.cardColor === 'string' && /^#[0-9a-f]{6}$/i.test(stored.cardColor.trim())
+        ? stored.cardColor.trim().toLowerCase() : DEFAULT_QUIZ_CARD_COLOR;
 
     const rows: ModalFormEntry[] = [
         questionsList(questions),
@@ -167,6 +180,10 @@ function openQuizDialog(editor: Editor, block: Element | null, insertAfter: Elem
             options: COLUMN_CHOICES,
             value: COLUMN_CHOICES.some(c => c.value === String(stored.columns)) ? String(stored.columns) : '1',
         },
+        [
+            { name: 'nextText', label: 'Next button text', value: text('nextText'), placeholder: 'Next' },
+            { name: 'cardColor', label: 'Card background', type: 'color', value: cardColor },
+        ],
         [
             { name: 'correctMessage', label: 'When right', value: text('correctMessage'), placeholder: 'Correct!' },
             { name: 'wrongMessage', label: 'When wrong', value: text('wrongMessage'), placeholder: 'Not quite. (the answer follows)' },
@@ -209,6 +226,9 @@ function openQuizDialog(editor: Editor, block: Element | null, insertAfter: Elem
                 questions: (lists.questions ?? []).map(questionFromItem),
                 // One per row is the default, so it isn't stored.
                 columns: values.columns === '2' || values.columns === '3' ? Number(values.columns) as 2 | 3 : undefined,
+                nextText: optional(values.nextText),
+                // The default background isn't stored, so a later default can apply.
+                cardColor: values.cardColor && values.cardColor.toLowerCase() !== DEFAULT_QUIZ_CARD_COLOR ? values.cardColor : undefined,
                 correctMessage: optional(values.correctMessage),
                 wrongMessage: optional(values.wrongMessage),
                 scoreText: optional(values.scoreText),

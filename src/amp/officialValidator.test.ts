@@ -146,6 +146,15 @@ const CASES: Record<string, string> = {
         renderAmpQuizBlock({ questions: [{ question: 'Q', options: ['A', 'B'], answer: 'A' }] }, document).outerHTML +
         renderAmpFormBlock(subscribe, document).outerHTML,
     'a quiz': renderAmpQuizBlock(quiz, document).outerHTML,
+    'a quiz with pictures, a card colour and its own Next text': renderAmpQuizBlock({
+        questions: [
+            { question: 'What is the full form of AMP?', options: ['Amplified Mobile Pages', 'Accelerated Mobile Pages', 'Application Mobile Pages', 'Android Mobile Pages'], answer: 'Accelerated Mobile Pages', image: 'https://example.com/amp.png' },
+            { question: 'One more?', options: ['Yes', 'No'], answer: 'Yes', image: 'https://example.com/q2.jpg?size=large&v=2' },
+        ],
+        columns: 2,
+        nextText: 'Continue',
+        cardColor: '#eef2ff',
+    }, document).outerHTML,
     'a quiz that records answers, with every design setting': renderAmpQuizBlock({
         ...quiz,
         columns: 3,
