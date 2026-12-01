@@ -1,7 +1,8 @@
-import type { AmpFeedbackConfig, AmpFeedbackScale, NormalizedAmpFeedbackConfig } from './types';
+import type { AmpFeedbackConfig, AmpFeedbackScale, NormalizedAmpFeedbackConfig, NormalizedAmpFeedbackQuestion } from './types';
 import type { NormalizedAmpFormStyle } from '../forms/types';
 import { AMP_FEEDBACK_CLASS, AMP_FEEDBACK_SUMMARY_ATTR, normalizeAmpFeedbackConfig, writeAmpFeedbackSettings } from './feedbackConfig';
 import { fontStack } from '../forms/formStyle';
+import { FEEDBACK_TEXT_MAX_LENGTH } from './feedbackValidator';
 import { endpointLabel } from '../forms/formRenderer';
 
 /** A choice on a scale: the value posted as `rating`, what is shown, and its tooltip. */
@@ -24,8 +25,11 @@ function numbers(from: number, to: number): RatingChoice[] {
 /** The scales shown as numbered boxes. */
 const NUMBER_SCALES: ReadonlySet<AmpFeedbackScale> = new Set(['1-5', '1-10']);
 
-/** The choices of each scale, low to high (thumbs: up first). */
-export const FEEDBACK_CHOICES: Readonly<Record<AmpFeedbackScale, readonly RatingChoice[]>> = {
+/** The scales with fixed choices. */
+type FixedScale = Exclude<AmpFeedbackScale, 'choice' | 'text'>;
+
+/** The choices of each fixed scale, low to high (thumbs: up first). */
+export const FEEDBACK_CHOICES: Readonly<Record<FixedScale, readonly RatingChoice[]>> = {
     stars: [1, 2, 3, 4, 5].map(n => ({ value: String(n), text: STAR_EMPTY, title: `${n} star${n === 1 ? '' : 's'}` })),
     emoji: [
         { value: '1', text: '\u{1F620}', title: 'Very unhappy' },
@@ -49,7 +53,24 @@ export const FEEDBACK_SCALE_LABELS: Readonly<Record<AmpFeedbackScale, string>> =
     '1-5': '1–5 numbers',
     '1-10': '1–10 numbers',
     thumbs: '\u{1F44D} / \u{1F44E} Thumbs',
+    choice: 'Choices (your own)',
+    text: 'Text answer',
 };
+
+/** A question's choices: its own for `choice`, none for `text`, else its scale's. */
+function choicesOf(question: NormalizedAmpFeedbackQuestion): readonly RatingChoice[] {
+    if (question.scale === 'choice') return question.options.map(o => ({ value: o, text: o, title: o }));
+    if (question.scale === 'text') return [];
+    return FEEDBACK_CHOICES[question.scale];
+}
+
+/** Class of a picked-able choice (all but stars) and of a pill; styled by {@link feedbackCss}. */
+const CHOICE_CLASS = 'pe-fb-choice';
+const PILL_CLASS = 'pe-fb-pill';
+/** Class of the block's form, so its rules apply to it alone. */
+export function feedbackFormClass(index: number): string {
+    return `pe-fb-${index}`;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, attrs: Record<string, string> = {}, text?: string): HTMLElementTagNameMap[K] {
     const node = doc.createElement(tag);
@@ -60,13 +81,13 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, attrs:
 
 /** A short row of numbers (1–5) doesn't need the full width; its end labels match it. */
 function narrowWidth(scale: AmpFeedbackScale): string {
-    return NUMBER_SCALES.has(scale) && FEEDBACK_CHOICES[scale].length <= 5 ? '; max-width: 320px' : '';
+    return NUMBER_SCALES.has(scale) && FEEDBACK_CHOICES[scale as FixedScale].length <= 5 ? '; max-width: 320px' : '';
 }
 
 function choicesCss(scale: AmpFeedbackScale): string {
     if (NUMBER_SCALES.has(scale)) {
         // One row of equal boxes.
-        return `display: grid; grid-template-columns: repeat(${FEEDBACK_CHOICES[scale].length}, minmax(0, 1fr)); gap: 4px${narrowWidth(scale)}`;
+        return `display: grid; grid-template-columns: repeat(${FEEDBACK_CHOICES[scale as FixedScale].length}, minmax(0, 1fr)); gap: 4px${narrowWidth(scale)}`;
     }
     return `display: flex; flex-wrap: wrap; gap: ${scale === 'stars' ? 2 : 8}px`;
 }
@@ -80,7 +101,34 @@ function choiceCss(scale: AmpFeedbackScale, s: NormalizedAmpFormStyle): string {
         case 'thumbs': return `font-size: 26px; line-height: 1; padding: 8px 18px; ${box}`;
         case '1-5':
         case '1-10': return `padding: 8px 0; text-align: center; font-size: ${s.fieldTextSize}px; ${box}`;
+        // Its colours are in feedbackCss, where the picked pill's rule can override them.
+        case 'choice': return `padding: 8px 16px; border-radius: 999px; font-size: ${s.fieldTextSize - 1}px; line-height: 1.3; cursor: pointer`;
+        case 'text': return '';
     }
+}
+
+/**
+ * The rules for how a picked choice looks in feedback block `index`: a ring
+ * in the button colour, and pills filled with it. Inline styles can't target
+ * `[selected]` (what amp-selector sets on the picked choice), so these go in
+ * the stylesheet; `toAmpEmail` adds them. '' when the block has nothing to
+ * pick but stars, which show the rating themselves.
+ */
+export function feedbackCss(config: NormalizedAmpFeedbackConfig, index: number): string {
+    const picks = config.questions.filter(q => q.scale !== 'stars' && q.scale !== 'text');
+    if (!picks.length) return '';
+    const s = config.style;
+    const scope = `.${feedbackFormClass(index)}`;
+    const rules = [
+        `${scope} .${CHOICE_CLASS}[selected] { outline: none; border-color: ${s.buttonColor}; box-shadow: 0 0 0 2px ${s.buttonColor}; }`,
+    ];
+    if (picks.some(q => q.scale === 'choice')) {
+        // A pill's colours live here, not inline: an inline style would win
+        // over the picked rule, and AMP email doesn't allow !important.
+        rules.push(`${scope} .${PILL_CLASS} { border: 1px solid ${s.fieldBorderColor}; background-color: ${s.fieldBackground}; color: ${s.labelColor}; }`);
+        rules.push(`${scope} .${PILL_CLASS}[selected] { background-color: ${s.buttonColor}; color: ${s.buttonTextColor}; }`);
+    }
+    return rules.join('\n');
 }
 
 export interface RenderAmpFeedbackOptions {
@@ -93,11 +141,14 @@ export interface RenderAmpFeedbackOptions {
 
 /**
  * The AMP email markup for a feedback block: a `<form>` posting to the
- * endpoint, with each rating question as an `amp-selector` (its choice kept
- * in amp-bind state `feedback<index>q<n>`), an optional comment and one send
- * button, enabled once every required question is rated. Posts each rating
- * under its question's name and `comment`. After a successful send the
- * ratings lock and the button hides. No script, no `target`.
+ * endpoint, with each picked answer (stars, emoji, numbers, thumbs, choices)
+ * as an `amp-selector` (its choice kept in amp-bind state
+ * `feedback<index>q<n>`), each text answer as an input, an optional comment
+ * and one send button, enabled once every required pick is made (a required
+ * text answer is checked by the form itself). Posts each answer under its
+ * question's name and `comment`. After a successful send the answers lock
+ * and the button hides. No script, no `target`. How a picked choice looks
+ * comes from {@link feedbackCss}.
  *
  * `index` keeps state names and ids unique when an email has several.
  */
@@ -118,23 +169,46 @@ export function renderAmpFeedback(config: NormalizedAmpFeedbackConfig, doc: Docu
     });
     const formCss = [s.maxWidth > 0 ? `max-width: ${s.maxWidth}px` : '', font ? `font-family: ${font}` : ''].filter(Boolean).join('; ');
     if (formCss) form.setAttribute('style', formCss);
+    form.setAttribute('class', feedbackFormClass(index));
     mark(form, 'feedback');
+
+    const questionCss = `margin: 0 0 8px; color: ${s.labelColor}${s.labelBold ? '; font-weight: bold' : ''}`;
+    const fieldCss = `display: block; width: 100%; padding: 8px; border: 1px solid ${s.fieldBorderColor}; border-radius: ${s.fieldRadius}px;` +
+        ` background-color: ${s.fieldBackground}; box-sizing: border-box; font-size: ${s.fieldTextSize}px${fontDecl}`;
 
     config.questions.forEach((question, q) => {
         const state = stateOf(q);
         const wrap = el(doc, 'div', { style: `margin: 0 0 ${s.fieldSpacing + 4}px` });
         mark(wrap, 'scale', question.scale);
         mark(wrap, 'required', String(question.required));
-        wrap.appendChild(el(doc, 'p', { style: `margin: 0 0 8px; color: ${s.labelColor}${s.labelBold ? '; font-weight: bold' : ''}` }, question.question));
 
+        if (question.scale === 'text') {
+            // A typed answer: a plain input, posted as is; the form checks "required".
+            const id = `amp-feedback-${index}-q${q + 1}`;
+            wrap.appendChild(el(doc, 'label', { for: id, style: `display: block; ${questionCss}` }, question.question));
+            const input = el(doc, 'input', {
+                type: 'text', id, name: question.name, maxlength: String(FEEDBACK_TEXT_MAX_LENGTH), style: fieldCss,
+            });
+            if (question.placeholder) input.setAttribute('placeholder', question.placeholder);
+            if (question.required) input.setAttribute('required', '');
+            wrap.appendChild(input);
+            form.appendChild(wrap);
+            return;
+        }
+
+        wrap.appendChild(el(doc, 'p', { style: questionCss }, question.question));
         const selector = doc.createElement('amp-selector');
         selector.setAttribute('layout', 'container');
         selector.setAttribute('data-amp-bind-disabled', `${sent} == true`);
         selector.setAttribute('on', `select:AMP.setState({${state}: event.targetOption})`);
         selector.setAttribute('style', choicesCss(question.scale));
-        const choices = FEEDBACK_CHOICES[question.scale];
+        const choices = choicesOf(question);
         for (const choice of choices) {
+            // A choice's value is its text or number: posted, never put in an expression.
             const option = el(doc, 'div', { option: choice.value, title: choice.title, style: choiceCss(question.scale, s) }, choice.text);
+            if (question.scale !== 'stars') {
+                option.setAttribute('class', question.scale === 'choice' ? `${CHOICE_CLASS} ${PILL_CLASS}` : CHOICE_CLASS);
+            }
             mark(option, 'rating', choice.value);
             if (question.scale === 'stars') {
                 // Lit up to the star picked: values are strings, so "at least n" is a list.
@@ -144,7 +218,8 @@ export function renderAmpFeedback(config: NormalizedAmpFeedbackConfig, doc: Docu
             selector.appendChild(option);
         }
         wrap.appendChild(selector);
-        if (question.scale !== 'thumbs' && (question.lowLabel || question.highLabel)) {
+        const hasEnds = question.scale === 'stars' || question.scale === 'emoji' || NUMBER_SCALES.has(question.scale);
+        if (hasEnds && (question.lowLabel || question.highLabel)) {
             const ends = el(doc, 'div', { style: `display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 12px; color: #64748b${narrowWidth(question.scale)}` });
             ends.append(el(doc, 'span', {}, question.lowLabel), el(doc, 'span', {}, question.highLabel));
             wrap.appendChild(ends);
@@ -159,18 +234,16 @@ export function renderAmpFeedback(config: NormalizedAmpFeedbackConfig, doc: Docu
             for: id,
             style: `display: block;${s.labelBold ? ' font-weight: bold;' : ''} color: ${s.labelColor}; margin: 0 0 4px`,
         }, config.commentLabel));
-        const textarea = el(doc, 'textarea', {
-            id, name: 'comment', rows: '3', maxlength: '2000',
-            style: `display: block; width: 100%; padding: 8px; border: 1px solid ${s.fieldBorderColor}; border-radius: ${s.fieldRadius}px;` +
-                ` background-color: ${s.fieldBackground}; box-sizing: border-box; font-size: ${s.fieldTextSize}px${fontDecl}`,
-        });
+        const textarea = el(doc, 'textarea', { id, name: 'comment', rows: '3', maxlength: '2000', style: fieldCss });
         if (config.commentPlaceholder) textarea.setAttribute('placeholder', config.commentPlaceholder);
         if (config.commentRequired) textarea.setAttribute('required', '');
         wrap.appendChild(textarea);
         form.appendChild(wrap);
     }
 
+    // A pick is posted from state; a text answer posts itself.
     config.questions.forEach((question, q) => {
+        if (question.scale === 'text') return;
         form.appendChild(el(doc, 'input', { type: 'hidden', name: question.name, value: '', 'data-amp-bind-value': `${stateOf(q)} == null ? '' : ${stateOf(q)}` }));
     });
 
@@ -181,8 +254,10 @@ export function renderAmpFeedback(config: NormalizedAmpFeedbackConfig, doc: Docu
             ` border-radius: ${s.buttonRadius}px; font-size: ${s.fieldTextSize}px; font-weight: bold; cursor: pointer` +
             `${s.buttonFullWidth ? '; width: 100%' : ''}${fontDecl}`,
     }, config.submitText);
-    // Enabled once every required question is rated; with none required, always.
-    const required = config.questions.map((question, q) => (question.required ? `${stateOf(q)} != null` : '')).filter(Boolean);
+    // Enabled once every required pick is made; with none, always.
+    const required = config.questions
+        .map((question, q) => (question.required && question.scale !== 'text' ? `${stateOf(q)} != null` : ''))
+        .filter(Boolean);
     if (required.length) {
         button.setAttribute('disabled', '');
         button.setAttribute('data-amp-bind-disabled', `!(${required.join(' && ')})`);
@@ -208,7 +283,7 @@ export function renderAmpFeedback(config: NormalizedAmpFeedbackConfig, doc: Docu
 export function feedbackSummaryOf(config: NormalizedAmpFeedbackConfig): string {
     const first = config.questions[0];
     const q = first.question.length > 50 ? `${first.question.slice(0, 49)}…` : first.question;
-    const what = config.questions.length === 1 ? FEEDBACK_SCALE_LABELS[first.scale] : `${config.questions.length} ratings`;
+    const what = config.questions.length === 1 ? FEEDBACK_SCALE_LABELS[first.scale] : `${config.questions.length} questions`;
     return `AMP feedback · ${what} · "${q}" → ${endpointLabel(config.action)}`;
 }
 

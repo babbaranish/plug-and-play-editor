@@ -35,6 +35,7 @@ const BOOLEAN_ATTRS = [
 /** Question text settings beside the question: `<div data-amp-rating="…" data-scale="emoji" data-low-label="Bad">`. */
 const QUESTION_TEXT_ATTRS = [
     ['scale', 'data-scale'],
+    ['placeholder', 'data-placeholder'],
     ['lowLabel', 'data-low-label'],
     ['highLabel', 'data-high-label'],
     ['name', 'data-name'],
@@ -59,8 +60,18 @@ export const AMP_FEEDBACK_BLOCK_ATTRS: readonly string[] = [
 export const AMP_FEEDBACK_QUESTION_ATTRS: readonly string[] = [
     AMP_FEEDBACK_QUESTION_ATTR,
     ...QUESTION_TEXT_ATTRS.map(([, attr]) => attr),
+    'data-options',
     'data-required',
 ];
+
+/** A choice question's choices as stored and typed in the dialog: separated by `|`, so a choice can contain commas. */
+export function parseAmpFeedbackChoices(text: string): string[] {
+    return text.split('|').map(part => part.trim()).filter(Boolean);
+}
+
+export function formatAmpFeedbackChoices(options: readonly string[]): string {
+    return options.join(' | ');
+}
 
 /** Thrown for a config that fails {@link validateAmpFeedbackConfig}; `issues` lists every problem. */
 export class AmpFeedbackConfigError extends Error {
@@ -81,6 +92,8 @@ export function normalizeAmpFeedbackConfig(config: AmpFeedbackConfig): Normalize
         questions: config.questions.map((q, i) => ({
             question: q.question.trim(),
             scale: q.scale ?? 'stars',
+            options: (q.options ?? []).map(o => o.trim()),
+            placeholder: q.placeholder?.trim() ?? '',
             lowLabel: q.lowLabel?.trim() ?? '',
             highLabel: q.highLabel?.trim() ?? '',
             name: q.name ?? `rating${i + 1}`,
@@ -138,6 +151,7 @@ export function writeAmpFeedbackSettings(block: Element, config: AmpFeedbackConf
             const value = qValues[key];
             if (typeof value === 'string' && value !== '') el.setAttribute(attr, value);
         }
+        if (q.options) el.setAttribute('data-options', formatAmpFeedbackChoices(q.options));
         if (q.required === false) el.setAttribute('data-required', 'false');
         return el;
     });
@@ -149,6 +163,8 @@ function readQuestion(el: Element): Record<string, unknown> {
         const value = el.getAttribute(attr);
         if (value !== null) q[key] = value;
     }
+    const options = el.getAttribute('data-options');
+    if (options !== null) q.options = parseAmpFeedbackChoices(options);
     const required = el.getAttribute('data-required');
     if (required !== null) q.required = required.trim().toLowerCase() !== 'false';
     const known = new Set<string>(AMP_FEEDBACK_QUESTION_ATTRS);

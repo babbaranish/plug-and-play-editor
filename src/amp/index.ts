@@ -14,6 +14,10 @@ export { validateAmpPollConfig } from './poll/pollValidator';
 export { AmpPollConfigError, parseAmpPollConfig } from './poll/pollConfig';
 export { renderAmpPoll, renderAmpPollBlock } from './poll/pollRenderer';
 export type { AmpPollConfig, AmpPollConfigIssue, NormalizedAmpPollConfig } from './poll/types';
+export { validateAmpBookingConfig } from './booking/bookingValidator';
+export { AmpBookingConfigError, parseAmpBookingConfig } from './booking/bookingConfig';
+export { renderAmpBooking, renderAmpBookingBlock } from './booking/bookingRenderer';
+export type { AmpBookingConfig, AmpBookingConfigIssue, NormalizedAmpBookingConfig } from './booking/types';
 export type {
     AmpFeedbackConfig,
     AmpFeedbackConfigIssue,

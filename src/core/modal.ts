@@ -686,7 +686,11 @@ function renderList(list: ModalListField): { element: HTMLFieldSetElement; value
 
 export function openFormModal(editor: Editor, options: FormModalOptions): ModalHandle {
     const { backdrop, dialog, body, footer, errorBox } = buildShell(editor, options.title);
-    if (options.wide) dialog.classList.add('play-editor-modal-wide');
+    if (options.wide) {
+        dialog.classList.add('play-editor-modal-wide');
+        // Less space above it, so a long form gets more height too.
+        backdrop.classList.add('play-editor-modal-backdrop-wide');
+    }
 
     const form = document.createElement('form');
     form.className = 'play-editor-modal-form';

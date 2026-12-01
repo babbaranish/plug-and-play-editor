@@ -2,15 +2,19 @@ import type { AmpFeedbackConfigIssue, AmpFeedbackScale } from './types';
 import { endpointIssue } from '../forms/formValidator';
 import { validateAmpFormStyle } from '../forms/formStyle';
 
-export const FEEDBACK_SCALES: readonly AmpFeedbackScale[] = ['stars', 'emoji', '1-5', '1-10', 'thumbs'];
+export const FEEDBACK_SCALES: readonly AmpFeedbackScale[] = ['stars', 'emoji', '1-5', '1-10', 'thumbs', 'choice', 'text'];
 export const MAX_FEEDBACK_QUESTIONS = 10;
+export const MIN_FEEDBACK_CHOICES = 2;
+export const MAX_FEEDBACK_CHOICES = 8;
+/** The longest typed answer a `text` question takes. */
+export const FEEDBACK_TEXT_MAX_LENGTH = 500;
 
 const CONFIG_KEYS = new Set([
     'action', 'questions', 'comment', 'commentLabel', 'commentPlaceholder', 'commentRequired',
     'submitText', 'successMessage', 'errorMessage', 'submittingMessage',
     'fallbackText', 'fallbackUrl', 'fallbackLinkText', 'style',
 ]);
-const QUESTION_KEYS = new Set(['question', 'scale', 'lowLabel', 'highLabel', 'name', 'required']);
+const QUESTION_KEYS = new Set(['question', 'scale', 'options', 'placeholder', 'lowLabel', 'highLabel', 'name', 'required']);
 const TEXT_KEYS = [
     'commentLabel', 'commentPlaceholder', 'submitText', 'successMessage',
     'errorMessage', 'submittingMessage', 'fallbackText', 'fallbackLinkText',
@@ -35,6 +39,32 @@ function unsupportedKeys(obj: Record<string, unknown>, allowed: Set<string>, pat
     }
 }
 
+/** A `choice` question needs 2–8 unique choices; no other question takes any. */
+function checkChoices(q: Record<string, unknown>, path: string, issues: AmpFeedbackConfigIssue[]): void {
+    const options = q.options;
+    if (q.scale !== 'choice') {
+        if (options !== undefined) issues.push({ path: `${path}.options`, message: 'Only a choice question takes choices.' });
+        return;
+    }
+    if (!Array.isArray(options) || options.length < MIN_FEEDBACK_CHOICES || options.length > MAX_FEEDBACK_CHOICES) {
+        issues.push({ path: `${path}.options`, message: `A choice question needs ${MIN_FEEDBACK_CHOICES} to ${MAX_FEEDBACK_CHOICES} choices.` });
+        return;
+    }
+    const seen = new Set<string>();
+    options.forEach((option: unknown, j) => {
+        const at = `${path}.options[${j}]`;
+        if (typeof option !== 'string' || !option.trim()) {
+            issues.push({ path: at, message: 'A choice needs text.' });
+        } else if (option.includes('|')) {
+            issues.push({ path: at, message: `Choice "${option.trim()}" can't contain "|".` });
+        } else if (seen.has(option.trim())) {
+            issues.push({ path: at, message: `Choice "${option.trim()}" is listed twice.` });
+        } else {
+            seen.add(option.trim());
+        }
+    });
+}
+
 function checkQuestion(q: unknown, i: number, names: Set<string>, issues: AmpFeedbackConfigIssue[]): void {
     const path = `questions[${i}]`;
     if (!isObject(q)) {
@@ -46,7 +76,15 @@ function checkQuestion(q: unknown, i: number, names: Set<string>, issues: AmpFee
         issues.push({ path: `${path}.question`, message: 'The question needs text, e.g. "How was the delivery?".' });
     }
     if (q.scale !== undefined && !FEEDBACK_SCALES.includes(q.scale as AmpFeedbackScale)) {
-        issues.push({ path: `${path}.scale`, message: `The rating must be one of ${FEEDBACK_SCALES.join(', ')}.` });
+        issues.push({ path: `${path}.scale`, message: `The answer type must be one of ${FEEDBACK_SCALES.join(', ')}.` });
+    }
+    checkChoices(q, path, issues);
+    if (q.placeholder !== undefined) {
+        if (q.scale !== 'text') {
+            issues.push({ path: `${path}.placeholder`, message: 'Only a text question takes a placeholder.' });
+        } else if (typeof q.placeholder !== 'string' || !q.placeholder.trim()) {
+            issues.push({ path: `${path}.placeholder`, message: 'placeholder must be non-empty text.' });
+        }
     }
     for (const key of ['lowLabel', 'highLabel'] as const) {
         const v = q[key];

@@ -8,9 +8,11 @@ import { renderAmpForm } from '../amp/forms/formRenderer';
 import { AMP_QUIZ_CLASS, readAmpQuizConfig } from '../amp/quiz/quizConfig';
 import { renderAmpQuiz } from '../amp/quiz/quizRenderer';
 import { AMP_FEEDBACK_CLASS, readAmpFeedbackConfig } from '../amp/feedback/feedbackConfig';
-import { renderAmpFeedback } from '../amp/feedback/feedbackRenderer';
+import { feedbackCss, renderAmpFeedback } from '../amp/feedback/feedbackRenderer';
 import { AMP_POLL_CLASS, readAmpPollConfig } from '../amp/poll/pollConfig';
 import { renderAmpPoll } from '../amp/poll/pollRenderer';
+import { AMP_BOOKING_CLASS, readAmpBookingConfig } from '../amp/booking/bookingConfig';
+import { bookingCss, renderAmpBooking } from '../amp/booking/bookingRenderer';
 
 export type SidePreviewDevice = 'desktop' | 'mobile';
 /** Which version of the email the preview shows: for AMP email apps, or for the rest. */
@@ -106,6 +108,7 @@ export function buildPreviewHtml(
         drawAmpQuizzes(root);
         drawAmpFeedback(root);
         drawAmpPolls(root);
+        drawAmpBookings(root);
     }
 
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -179,8 +182,71 @@ function drawAmpFeedback(root: DocumentFragment): void {
         index++;
         const read = readAmpFeedbackConfig(block);
         if ('issues' in read) return;
-        block.replaceWith(forPreview(renderAmpFeedback(read.config, document, index, { preview: true })));
+        const form = forPreview(renderAmpFeedback(read.config, document, index, { preview: true }));
+        // The same rules as the email's stylesheet, for how a picked choice looks.
+        const css = feedbackCss(read.config, index);
+        if (css) {
+            const style = document.createElement('style');
+            style.textContent = css;
+            form.prepend(style);
+        }
+        block.replaceWith(form);
     });
+}
+
+/** Draws each AMP booking as its form, with its rules; {@link playBookingClick} acts it out. */
+function drawAmpBookings(root: DocumentFragment): void {
+    let index = 0;
+    root.querySelectorAll(`.${AMP_BOOKING_CLASS}`).forEach((block) => {
+        index++;
+        const read = readAmpBookingConfig(block);
+        if ('issues' in read) return;
+        const form = forPreview(renderAmpBooking(read.config, document, index, { preview: true }));
+        const style = document.createElement('style');
+        style.textContent = bookingCss(read.config, index);
+        form.prepend(style);
+        block.replaceWith(form);
+    });
+}
+
+/**
+ * Acts out a click on a drawn booking in the preview, as amp-bind does in
+ * the email: the arrows switch months; picking a day shows the time slots;
+ * picking a slot shows the confirm button beside it; confirming shows what
+ * would be booked (nothing is sent).
+ */
+export function playBookingClick(target: Element): void {
+    const booking = target.closest('[data-pe-booking]');
+    if (!booking || booking.hasAttribute('data-pe-booked')) return;
+    const all = (selector: string) => Array.from(booking.querySelectorAll<HTMLElement>(selector));
+    const goto = target.closest('[data-pe-goto]');
+    if (goto) {
+        const to = goto.getAttribute('data-pe-goto');
+        all('[data-pe-month]').forEach((page) => { page.hidden = page.getAttribute('data-pe-month') !== to; });
+        return;
+    }
+    const day = target.closest<HTMLElement>('[data-pe-day]');
+    if (day) {
+        all('[data-pe-day]').forEach((d) => d.toggleAttribute('selected', d === day));
+        all('[data-pe-times]').forEach((t) => { t.hidden = false; });
+        return;
+    }
+    const slot = target.closest<HTMLElement>('[data-pe-slot]');
+    if (slot) {
+        const value = slot.getAttribute('data-pe-slot');
+        all('[data-pe-slot]').forEach((s) => s.toggleAttribute('selected', s === slot));
+        all('[data-pe-confirm]').forEach((c) => { c.hidden = c.getAttribute('data-pe-confirm') !== value; });
+        return;
+    }
+    const confirm = target.closest('[data-pe-confirm]');
+    if (!confirm) return;
+    const picked = booking.querySelector('[data-pe-day][selected]');
+    booking.setAttribute('data-pe-booked', '');
+    all('[data-pe-confirm]').forEach((c) => { c.hidden = true; });
+    const note = booking.ownerDocument.createElement('p');
+    note.setAttribute('style', 'margin: 8px 0 0; font-size: 12px; color: #64748b');
+    note.textContent = `Preview: would book ${picked?.getAttribute('title') ?? ''}, ${confirm.getAttribute('data-pe-confirm')}. In the email, this is sent to your endpoint.`;
+    booking.appendChild(note);
 }
 
 /** Draws each AMP poll as its form; {@link playPollClick} acts out picking and voting. */
@@ -280,11 +346,13 @@ export function playFeedbackClick(target: Element): void {
     const stars = question.getAttribute('data-pe-scale') === 'stars';
     question.querySelectorAll<HTMLElement>('[data-pe-rating]').forEach((el) => {
         if (stars) el.textContent = Number(el.getAttribute('data-pe-rating')) <= Number(value) ? '★' : '☆';
-        else el.style.outline = el === option ? PICKED_OUTLINE : '';
+        // As amp-selector marks the picked choice; the block's rules style it.
+        else el.toggleAttribute('selected', el === option);
     });
     question.setAttribute('data-pe-chosen', value);
+    // A required text answer is checked by the form itself, not here.
     const ready = Array.from(block.querySelectorAll('[data-pe-scale]'))
-        .every(q => q.getAttribute('data-pe-required') !== 'true' || q.hasAttribute('data-pe-chosen'));
+        .every(q => q.getAttribute('data-pe-required') !== 'true' || q.getAttribute('data-pe-scale') === 'text' || q.hasAttribute('data-pe-chosen'));
     block.querySelectorAll<HTMLButtonElement>('[data-pe-enable="rated"]').forEach((el) => { el.disabled = !ready; });
 }
 
@@ -490,6 +558,7 @@ export function createSidePreviewPlugin(options: SidePreviewPluginOptions = {}):
                     playQuizClick(el);
                     playFeedbackClick(el);
                     playPollClick(el);
+                    playBookingClick(el);
                 });
                 render();
             });

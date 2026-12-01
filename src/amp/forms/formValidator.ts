@@ -1,13 +1,13 @@
 import type { AmpFormConfigIssue, AmpFormFieldType } from './types';
 import { validateAmpFormStyle } from './formStyle';
 
-export const FIELD_TYPES: readonly AmpFormFieldType[] = ['text', 'email', 'number', 'select', 'textarea'];
+export const FIELD_TYPES: readonly AmpFormFieldType[] = ['text', 'email', 'number', 'tel', 'select', 'radio', 'textarea'];
 
 const CONFIG_KEYS = new Set([
     'action', 'method', 'fields', 'submitText', 'successMessage', 'errorMessage',
     'submittingMessage', 'fallbackText', 'fallbackUrl', 'style',
 ]);
-const FIELD_KEYS = new Set(['name', 'type', 'label', 'placeholder', 'required', 'options']);
+const FIELD_KEYS = new Set(['name', 'type', 'label', 'placeholder', 'required', 'options', 'width']);
 const TEXT_KEYS = ['submitText', 'successMessage', 'errorMessage', 'submittingMessage', 'fallbackText'] as const;
 
 /** Starts with a letter, so it can never be one of AMP's reserved `__amp…` names. */
@@ -75,12 +75,17 @@ function unsupportedKeys(obj: Record<string, unknown>, allowed: Set<string>, pat
 
 function checkOptions(field: Record<string, unknown>, path: string, issues: AmpFormConfigIssue[]): void {
     const options = field.options;
-    if (field.type !== 'select') {
-        if (options !== undefined) issues.push({ path: `${path}.options`, message: 'Only select fields take options.' });
+    if (field.type !== 'select' && field.type !== 'radio') {
+        if (options !== undefined) issues.push({ path: `${path}.options`, message: 'Only select and radio fields take options.' });
         return;
     }
-    if (!Array.isArray(options) || options.length === 0) {
-        issues.push({ path: `${path}.options`, message: 'A select field needs at least one option.' });
+    // A dropdown can offer one choice; radio buttons are a choice between at least two.
+    const least = field.type === 'radio' ? 2 : 1;
+    if (!Array.isArray(options) || options.length < least) {
+        issues.push({
+            path: `${path}.options`,
+            message: field.type === 'radio' ? 'A radio field needs at least two options.' : 'A select field needs at least one option.',
+        });
         return;
     }
     const values = new Set<string>();
@@ -179,6 +184,9 @@ export function validateAmpFormConfig(config: unknown): AmpFormConfigIssue[] {
             if (field[key] !== undefined && typeof field[key] !== 'string') {
                 issues.push({ path: `${path}.${key}`, message: `${key} must be text.` });
             }
+        }
+        if (field.width !== undefined && field.width !== 'full' && field.width !== 'half') {
+            issues.push({ path: `${path}.width`, message: 'width must be full or half.' });
         }
         if (field.required !== undefined && typeof field.required !== 'boolean') {
             issues.push({ path: `${path}.required`, message: 'required must be true or false.' });

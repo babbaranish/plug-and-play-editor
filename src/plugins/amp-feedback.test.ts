@@ -134,7 +134,7 @@ describe('the feedback dialog', () => {
         const options = Array.from(items(ed)[0].querySelectorAll<HTMLOptionElement>('[name="scale"] option')).map(o => `${o.value}: ${o.textContent}`);
         expect(options).toEqual([
             'stars: ★ Stars (1–5)', 'emoji: \u{1F642} Emoji (1–5)', '1-5: 1–5 numbers', '1-10: 1–10 numbers',
-            'thumbs: \u{1F44D} / \u{1F44E} Thumbs',
+            'thumbs: \u{1F44D} / \u{1F44E} Thumbs', 'choice: Choices (your own)', 'text: Text answer',
         ]);
         set(modal(ed), 'action', 'https://example.com/api/feedback');
         set(items(ed)[0], 'scale', '1-5');
@@ -243,7 +243,8 @@ describe('feedback in the side preview', () => {
         expect(button.disabled).toBe(true);
         playFeedbackClick(ratings(frame, 0)[4]);
         playFeedbackClick(ratings(frame, 0)[2]);
-        expect(ratings(frame, 0).map(f => f.style.outline !== '')).toEqual([false, false, true, false, false]);
+        // Marked as amp-selector marks it; the block's own rules (in the preview too) style it.
+        expect(ratings(frame, 0).map(f => f.hasAttribute('selected'))).toEqual([false, false, true, false, false]);
         // The stars of question B are untouched.
         expect(ratings(frame, 1).map(s => s.textContent).join('')).toBe('☆☆☆☆☆');
         expect(button.disabled).toBe(true);

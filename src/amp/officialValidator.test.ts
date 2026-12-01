@@ -23,6 +23,7 @@ import { renderAmpFeedbackBlock } from './feedback/feedbackRenderer';
 import type { AmpFeedbackConfig } from './feedback/types';
 import { renderAmpPollBlock } from './poll/pollRenderer';
 import type { AmpPollConfig } from './poll/types';
+import { renderAmpBookingBlock } from './booking/bookingRenderer';
 
 const poll: AmpPollConfig = { action: 'https://example.com/api/poll', question: 'Which day? "Honestly" & <odd>', options: ['Monday', "Friday, after lunch", "Don't mind"] };
 
@@ -82,6 +83,22 @@ const quiz: AmpQuizConfig = {
 };
 
 const CASES: Record<string, string> = {
+    'a booking in one month': renderAmpBookingBlock({
+        action: 'https://example.com/api/book', from: '2026-06-01', to: '2026-06-30',
+        times: ['02:00 PM', '04:00 PM', '06:00 PM', '08:00 PM', '10:00 PM'],
+    }, document).outerHTML,
+    'a booking over three months, with email, skipped dates and every design setting': renderAmpBookingBlock({
+        action: 'https://example.com/api/book', from: '2026-12-14', to: '2027-02-28', weekdays: [1, 3, 5, 6],
+        exclude: ['2026-12-25', '2027-01-01'], times: ['9-10 am', '14.30'], askEmail: true,
+        nameLabel: "Your name, \"please\"", successMessage: "You're in!", fallbackUrl: 'https://example.com/book',
+        style: {
+            buttonColor: '#7c6cf0', buttonRadius: 20, fieldBorderColor: '#999999', fieldBackground: '#fafafa', fieldRadius: 8,
+            fieldTextSize: 17, labelColor: '#333333', labelBold: false, successColor: '#006600', errorColor: '#990000',
+            fieldSpacing: 20, maxWidth: 480, fontFamily: 'Georgia',
+        },
+    }, document).outerHTML,
+    'a booking next to a poll and a form': renderAmpBookingBlock({ action: 'https://example.com/api/book', from: '2026-12-14', to: '2026-12-18', times: ['10:00 AM'] }, document).outerHTML +
+        renderAmpPollBlock(poll, document).outerHTML + renderAmpFormBlock(subscribe, document).outerHTML,
     'a poll': renderAmpPollBlock(poll, document).outerHTML,
     'a poll without results, six choices, a web poll and every design setting': renderAmpPollBlock({
         ...poll, options: ['A', 'B', 'C', 'D', 'E', 'F'], showResults: false, fallbackUrl: 'https://example.com/poll?src=email',
@@ -115,6 +132,16 @@ const CASES: Record<string, string> = {
             fieldSpacing: 20, maxWidth: 480, fontFamily: 'Verdana',
         },
     }, document).outerHTML,
+    'a feedback survey: text, choice pills and thumbs, with the rules they add': renderAmpFeedbackBlock({
+        ...feedback,
+        questions: [
+            { question: 'How long have you been using our product?', scale: 'text', placeholder: 'e.g. 2 months', name: 'usage' },
+            { question: "Overall, how satisfied are you? \"Honestly\"", scale: 'choice', name: 'satisfaction', options: ['Very Satisfied', "Don't know", 'Not satisfied'] },
+            { question: 'Would you recommend us?', scale: 'thumbs', name: 'recommend', required: false },
+        ],
+        comment: false,
+        style: { buttonColor: '#7c6cf0', fieldBackground: '#ecebfd' },
+    }, document).outerHTML,
     'feedback with thumbs, next to a quiz and a form': renderAmpFeedbackBlock({ ...feedback, questions: [{ question: 'Q', scale: 'thumbs' }] }, document).outerHTML +
         renderAmpQuizBlock({ questions: [{ question: 'Q', options: ['A', 'B'], answer: 'A' }] }, document).outerHTML +
         renderAmpFormBlock(subscribe, document).outerHTML,
@@ -136,6 +163,25 @@ const CASES: Record<string, string> = {
         renderAmpQuizBlock({ questions: [{ question: 'Q', options: ['A', 'B'], answer: 'B' }], columns: 2 }, document).outerHTML,
     'the proposed subscribe form': renderAmpFormBlock(subscribe, document).outerHTML,
     'every field type': renderAmpFormBlock(everyField, document).outerHTML,
+    'a form with half-width fields': renderAmpFormBlock({
+        action: 'https://example.com/api/signup',
+        fields: [
+            { name: 'first_name', type: 'text', label: 'First name', width: 'half' },
+            { name: 'last_name', type: 'text', label: 'Last name', width: 'half' },
+            { name: 'email', type: 'email', label: 'Email', required: true },
+            { name: 'plan', type: 'radio', label: 'Plan', width: 'half', options: ['Basic', 'Pro'] },
+        ],
+    }, document).outerHTML,
+    'a webinar registration: phone and radio buttons': renderAmpFormBlock({
+        action: 'https://example.com/api/register',
+        fields: [
+            { name: 'name', type: 'text', label: 'Name', placeholder: 'John Doe', required: true },
+            { name: 'phone', type: 'tel', label: 'Phone', required: true },
+            { name: 'batch', type: 'radio', label: 'Choose your batch', required: true, options: ['6:00 PM, Wednesday', "Don't mind", { label: '7:00 PM, Friday', value: 'fri' }] },
+        ],
+        submitText: 'Submit',
+        style: { buttonColor: '#7c6cf0', fieldTextSize: 16 },
+    }, document).outerHTML,
     'two forms': renderAmpFormBlock(subscribe, document).outerHTML + renderAmpFormBlock(everyField, document).outerHTML,
     'a template without forms': '<h2>News</h2><p>Read <a href="https://example.com">more</a>.</p><ul><li>One</li><li>Two</li></ul>',
     'a form with every design setting': renderAmpFormBlock({

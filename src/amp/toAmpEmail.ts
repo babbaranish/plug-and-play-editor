@@ -8,6 +8,7 @@ import { transformForms } from './transformers/transformForms';
 import { transformQuizzes } from './transformers/transformQuizzes';
 import { transformFeedback } from './transformers/transformFeedback';
 import { transformPolls } from './transformers/transformPolls';
+import { transformBookings } from './transformers/transformBookings';
 import { transformButtons } from './transformers/transformButtons';
 import { transformEmbeds } from './transformers/transformEmbeds';
 import { transformImages } from './transformers/transformImages';
@@ -16,8 +17,8 @@ import { transformLinks } from './transformers/transformLinks';
 import { transformElements } from './transformers/transformElements';
 
 /**
- * Built-in passes, in order. Forms, quizzes, feedback blocks and polls run
- * first and mark their output final. Embeds run before images (a YouTube thumbnail is an <img>),
+ * Built-in passes, in order. Forms, quizzes, feedback blocks, polls and
+ * bookings run first and mark their output final. Embeds run before images (a YouTube thumbnail is an <img>),
  * and the general element pass runs last, once the block passes have read
  * the editor's classes and attributes.
  */
@@ -26,6 +27,7 @@ export const BUILT_IN_TRANSFORMERS: readonly AmpTransformer[] = [
     transformQuizzes,
     transformFeedback,
     transformPolls,
+    transformBookings,
     transformButtons,
     transformEmbeds,
     transformImages,
@@ -58,6 +60,7 @@ export function toAmpEmail(html: string, options: ToAmpEmailOptions = {}): AmpEm
     };
 
     const issues: AmpIssue[] = [];
+    const generatedCss: string[] = [];
     const ctx: AmpContext = {
         doc,
         options: resolved,
@@ -75,6 +78,10 @@ export function toAmpEmail(html: string, options: ToAmpEmailOptions = {}): AmpEm
             const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
             return el?.closest(`[${FINAL_ATTR}]`) != null;
         },
+        addCss(css) {
+            const rule = css.trim();
+            if (rule && !generatedCss.includes(rule)) generatedCss.push(rule);
+        },
     };
 
     const root = parseHtml(html, doc);
@@ -85,13 +92,15 @@ export function toAmpEmail(html: string, options: ToAmpEmailOptions = {}): AmpEm
     }
     clearFinalMarks(root);
 
-    const css = collectCss(root, resolved.css);
+    // The host's CSS, then what generated blocks need.
+    const stylesheet = [resolved.css, ...generatedCss].filter(Boolean).join('\n');
+    const css = collectCss(root, stylesheet);
     validateAmp(root, ctx);
-    validateCss(root, resolved.css, css, ctx);
+    validateCss(root, stylesheet, css, ctx);
 
     const extensions = findExtensions(root);
     return {
-        html: serializeHtml(root, resolved.css, extensions),
+        html: serializeHtml(root, stylesheet, extensions),
         valid: !issues.some(i => i.severity === 'error'),
         issues,
         css,

@@ -114,7 +114,7 @@ describe('config helpers', () => {
         expect(n.method).toBe('POST');
         expect(n.submitText).toBe('Submit');
         expect(n.fallbackText).toBe(DEFAULT_FALLBACK_TEXT);
-        expect(n.fields[0]).toEqual({ name: 'q', type: 'select', label: '', placeholder: '', required: false, options: [{ label: 'A', value: 'A' }] });
+        expect(n.fields[0]).toEqual({ name: 'q', type: 'select', label: '', placeholder: '', required: false, width: 'full', options: [{ label: 'A', value: 'A' }] });
     });
 
     it('throws every problem at once', () => {

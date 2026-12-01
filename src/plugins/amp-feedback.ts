@@ -12,6 +12,8 @@ import {
     AMP_FEEDBACK_CLASS,
     AMP_FEEDBACK_SUMMARY_ATTR,
     AmpFeedbackConfigError,
+    formatAmpFeedbackChoices,
+    parseAmpFeedbackChoices,
     parseAmpFeedbackConfig,
     readAmpFeedbackConfig,
     readStoredAmpFeedbackConfig
@@ -97,6 +99,8 @@ function itemFromQuestion(q: Partial<AmpFeedbackQuestion>): ModalListItem {
     return {
         question: q.question ?? '',
         scale: FEEDBACK_SCALES.includes(q.scale as AmpFeedbackScale) ? q.scale as string : 'stars',
+        options: Array.isArray(q.options) ? formatAmpFeedbackChoices(q.options) : '',
+        placeholder: q.placeholder ?? '',
         lowLabel: q.lowLabel ?? '',
         highLabel: q.highLabel ?? '',
         name: q.name ?? '',
@@ -104,11 +108,24 @@ function itemFromQuestion(q: Partial<AmpFeedbackQuestion>): ModalListItem {
     };
 }
 
-/** Only what differs from the defaults: stars, position-based name, required. */
+/** The answer types with a low and a high end to label. */
+const SCALES_WITH_ENDS: ReadonlySet<string> = new Set(['stars', 'emoji', '1-5', '1-10']);
+
+/** Whether a question's dialog row shows `field` for its answer type. */
+function fieldShows(scale: string, field: string): boolean {
+    if (field === 'options') return scale === 'choice';
+    if (field === 'placeholder') return scale === 'text';
+    if (field === 'lowLabel' || field === 'highLabel') return SCALES_WITH_ENDS.has(scale);
+    return true;
+}
+
+/** Only what differs from the defaults (stars, position-based name, required) and what its answer type uses. */
 function questionFromItem(item: ModalListItem): AmpFeedbackQuestion {
     const q: { -readonly [K in keyof AmpFeedbackQuestion]?: AmpFeedbackQuestion[K] } = { question: item.question.trim() };
     if (item.scale !== 'stars') q.scale = item.scale as AmpFeedbackScale;
-    if (item.scale !== 'thumbs') {
+    if (item.scale === 'choice') q.options = parseAmpFeedbackChoices(item.options);
+    if (item.scale === 'text' && item.placeholder.trim()) q.placeholder = item.placeholder.trim();
+    if (SCALES_WITH_ENDS.has(item.scale)) {
         if (item.lowLabel.trim()) q.lowLabel = item.lowLabel.trim();
         if (item.highLabel.trim()) q.highLabel = item.highLabel.trim();
     }
@@ -121,23 +138,24 @@ function questionsList(questions: readonly Partial<AmpFeedbackQuestion>[]): Moda
     return {
         kind: 'list',
         name: 'questions',
-        label: 'Rating questions (sent together with one button)',
+        label: 'Questions (sent together with one button)',
         itemLabel: 'question',
-        addLabel: 'Add rating question',
+        addLabel: 'Add question',
         minItems: 1,
         maxItems: MAX_FEEDBACK_QUESTIONS,
         items: questions.map(itemFromQuestion),
         newItem: () => itemFromQuestion({}),
         itemFields: [
             { name: 'question', label: 'Question', placeholder: 'How was the delivery?' },
-            { name: 'scale', label: 'Rating', type: 'select', options: SCALE_CHOICES },
+            { name: 'scale', label: 'Answer type', type: 'select', options: SCALE_CHOICES },
+            { name: 'options', label: 'Choices (separate with |)', placeholder: 'Very satisfied | Neutral | Not satisfied' },
+            { name: 'placeholder', label: 'Placeholder', placeholder: 'Optional, e.g. 2 months' },
             { name: 'lowLabel', label: 'Low end label', placeholder: 'Optional' },
             { name: 'highLabel', label: 'High end label', placeholder: 'Optional' },
             { name: 'name', label: 'Field name', placeholder: 'rating1, rating2… by position' },
             { name: 'required', label: 'Required', type: 'checkbox' },
         ],
-        // Thumbs have no ends to label.
-        isFieldVisible: (item, field) => item.scale !== 'thumbs' || (field !== 'lowLabel' && field !== 'highLabel'),
+        isFieldVisible: (item, field) => fieldShows(item.scale, field),
         itemHint: (_item, index, items) => {
             const issue = validateAmpFeedbackConfig({ action: 'https://example.com/', questions: items.map(questionFromItem) })
                 .find(i => i.path.startsWith(`questions[${index}]`));
@@ -148,8 +166,8 @@ function questionsList(questions: readonly Partial<AmpFeedbackQuestion>[]): Moda
 
 /**
  * The Insert / Edit AMP feedback dialog: the endpoint (required, checked as
- * you type), the rating questions (add, remove, reorder, each with its own
- * rating style), the comment box, messages, the HTML-version fallback, and
+ * you type), the questions (add, remove, reorder, each with its own answer
+ * type: a rating, your own choices or a text answer), the comment box, messages, the HTML-version fallback, and
  * the design.
  */
 function openFeedbackDialog(editor: Editor, block: Element | null, insertAfter: Element | null, defaultStyle?: AmpFormStyle): void {

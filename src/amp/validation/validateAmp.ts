@@ -94,6 +94,8 @@ const GENERATED_TAG_ATTRS: Readonly<Record<string, Readonly<Record<string, RegEx
     DIV: { option: null },
     // A feedback form locks once sent.
     FORM: { on: /^submit-success:AMP\.setState\(/ },
+    // A booking calendar's month arrows.
+    BUTTON: { on: /^tap:AMP\.setState\(/ },
 };
 
 export function isGeneratedAttribute(tag: string, name: string, value: string): boolean {

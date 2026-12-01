@@ -11,6 +11,7 @@ interface FormCss {
     fieldWrap: string;
     label: string;
     control: string;
+    radioRow: string;
     buttonWrap: string;
     button: string;
     message: (color: string) => string;
@@ -29,6 +30,7 @@ function cssFor(style: NormalizedAmpFormStyle): FormCss {
         label: `display: block;${style.labelBold ? ' font-weight: bold;' : ''} color: ${style.labelColor}; margin: 0 0 4px`,
         control: `display: block; width: 100%; padding: 8px; border: 1px solid ${style.fieldBorderColor}; border-radius: ${style.fieldRadius}px;` +
             ` background-color: ${style.fieldBackground}; box-sizing: border-box; font-size: ${style.fieldTextSize}px${fontDecl}`,
+        radioRow: `display: flex; align-items: center; gap: 10px; margin: 8px 0 0; font-size: ${style.fieldTextSize}px; cursor: pointer`,
         buttonWrap: `text-align: ${style.buttonAlign}`,
         button: `padding: 10px 20px; background-color: ${style.buttonColor}; color: ${style.buttonTextColor}; border: 0;` +
             ` border-radius: ${style.buttonRadius}px; font-size: ${style.fieldTextSize}px; font-weight: bold; cursor: pointer` +
@@ -63,6 +65,28 @@ function control(doc: Document, field: NormalizedAmpFormField, id: string, css: 
     return node;
 }
 
+/**
+ * A `radio` field: its label as the legend of a fieldset, then one labelled
+ * radio button per option, all named as the field, so one value is posted.
+ * `required` on each makes the group required.
+ */
+function radioGroup(doc: Document, field: NormalizedAmpFormField, id: string, css: FormCss): HTMLElement {
+    const group = el(doc, 'fieldset', { style: 'border: 0; padding: 0; margin: 0; min-width: 0' });
+    if (field.label) group.appendChild(el(doc, 'legend', { style: `padding: 0; ${css.label}` }, field.label));
+    field.options.forEach((option, i) => {
+        const label = el(doc, 'label', { for: `${id}-${i + 1}`, style: css.radioRow });
+        const input = el(doc, 'input', {
+            type: 'radio', id: `${id}-${i + 1}`, name: field.name, value: option.value,
+            // AMP email allows no accent-color, so the circle is the email app's own.
+            style: 'width: 18px; height: 18px; margin: 0; flex-shrink: 0',
+        });
+        if (field.required) input.setAttribute('required', '');
+        label.append(input, el(doc, 'span', {}, option.label));
+        group.appendChild(label);
+    });
+    return group;
+}
+
 function message(doc: Document, state: 'submitting' | 'submit-success' | 'submit-error', text: string, style: string): HTMLElement {
     // Plain content: AMP shows it in that state. A template would need
     // amp-mustache, whose {{ }} the sender's variable substitution would also rewrite.
@@ -81,13 +105,24 @@ export function renderAmpForm(config: NormalizedAmpFormConfig, doc: Document, in
     const css = cssFor(config.style);
     const form = el(doc, 'form', { method: 'post', 'action-xhr': config.action });
     if (css.form) form.setAttribute('style', css.form);
+    // With a half-width field, the fields sit in a wrapping row: two halves
+    // share it, a full-width field takes its own, and halves stack when the
+    // screen is too narrow for two. Without one, the markup stays as it was.
+    const halves = config.fields.some(f => f.width === 'half');
+    const fields = halves ? el(doc, 'div', { style: 'display: flex; flex-wrap: wrap; gap: 0 12px' }) : form;
     for (const field of config.fields) {
         const id = `amp-form-${index}-${field.name}`;
-        const wrap = el(doc, 'div', { style: css.fieldWrap });
-        if (field.label) wrap.appendChild(el(doc, 'label', { for: id, style: css.label }, field.label));
-        wrap.appendChild(control(doc, field, id, css));
-        form.appendChild(wrap);
+        const flex = !halves ? '' : field.width === 'half' ? '; flex: 1 1 calc(50% - 6px); min-width: 200px' : '; flex: 1 1 100%';
+        const wrap = el(doc, 'div', { style: `${css.fieldWrap}${flex}` });
+        if (field.type === 'radio') {
+            wrap.appendChild(radioGroup(doc, field, id, css));
+        } else {
+            if (field.label) wrap.appendChild(el(doc, 'label', { for: id, style: css.label }, field.label));
+            wrap.appendChild(control(doc, field, id, css));
+        }
+        fields.appendChild(wrap);
     }
+    if (halves) form.appendChild(fields);
     const buttonWrap = el(doc, 'div', { style: css.buttonWrap });
     buttonWrap.appendChild(el(doc, 'button', { type: 'submit', style: css.button }, config.submitText));
     form.appendChild(buttonWrap);

@@ -39,6 +39,7 @@ const FIELD_ATTRS = [
     ['placeholder', 'data-placeholder'],
     ['required', 'data-required'],
     ['options', 'data-options'],
+    ['width', 'data-width'],
 ] as const;
 
 /** Every attribute the stored form uses on its block, for code that copies blocks (paste clean-up). */
@@ -73,6 +74,7 @@ export function normalizeAmpFormConfig(config: AmpFormConfig): NormalizedAmpForm
             label: f.label?.trim() ?? '',
             placeholder: f.placeholder?.trim() ?? '',
             required: f.required ?? false,
+            width: f.width ?? 'full',
             options: (f.options ?? []).map(o => (typeof o === 'string' ? { label: o, value: o } : { label: o.label, value: o.value })),
         })),
         submitText: config.submitText?.trim() || 'Submit',
@@ -92,15 +94,17 @@ export function parseAmpFormConfig(config: unknown): NormalizedAmpFormConfig {
     return normalizeAmpFormConfig(config as AmpFormConfig);
 }
 
-// ── Choices: "Basic, Pro plan = pro" ──────────────────────────────
+// ── Choices: "Basic, Pro plan = pro" or "6:00 PM, Wednesday | 9:00 PM, Thursday" ──
 
 /**
- * Dropdown choices as written in `data-options` and in the form dialog:
- * comma-separated, and `label = value` when the value sent differs from the
- * label shown.
+ * Dropdown and radio choices as written in `data-options` and in the form
+ * dialog: separated by `|` when the text has one (so a choice can contain
+ * commas), else by commas; `label = value` when the value sent differs from
+ * the label shown.
  */
 export function parseAmpFormChoices(text: string): (string | AmpFormSelectOption)[] {
-    return text.split(',').map(part => part.trim()).filter(Boolean).map(part => {
+    const separator = text.includes('|') ? '|' : ',';
+    return text.split(separator).map(part => part.trim()).filter(Boolean).map(part => {
         const eq = part.indexOf('=');
         if (eq === -1) return part;
         const label = part.slice(0, eq).trim();
@@ -109,14 +113,18 @@ export function parseAmpFormChoices(text: string): (string | AmpFormSelectOption
     });
 }
 
-/** The reverse of {@link parseAmpFormChoices}. */
+/**
+ * The reverse of {@link parseAmpFormChoices}: comma-separated, or with `|`
+ * when a choice contains a comma (it would otherwise read back as two).
+ */
 export function formatAmpFormChoices(options: unknown): string {
     if (!Array.isArray(options)) return '';
-    return options.map((o: unknown) => {
+    const parts = options.map((o: unknown) => {
         if (typeof o === 'string') return o;
         const opt = o as Partial<AmpFormSelectOption>;
         return opt.label === opt.value ? `${opt.label ?? ''}` : `${opt.label ?? ''} = ${opt.value ?? ''}`;
-    }).join(', ');
+    });
+    return parts.join(parts.some(p => p.includes(',')) ? ' | ' : ', ');
 }
 
 // ── Stored format ─────────────────────────────────────────────────
@@ -165,6 +173,7 @@ export function writeAmpFormSettings(block: Element, config: AmpFormConfig): Ele
         if (field.placeholder) el.setAttribute('data-placeholder', field.placeholder);
         if (field.required) el.setAttribute('data-required', '');
         if (field.options) el.setAttribute('data-options', formatAmpFormChoices(field.options));
+        if (field.width) el.setAttribute('data-width', field.width);
         return el;
     });
 }
@@ -200,6 +209,8 @@ function readReadableFormat(block: Element): Record<string, unknown> {
         if (required !== null && required.trim().toLowerCase() !== 'false') field.required = true;
         const options = el.getAttribute('data-options');
         if (options !== null) field.options = parseAmpFormChoices(options);
+        const width = el.getAttribute('data-width');
+        if (width !== null) field.width = width;
         for (const attr of Array.from(el.attributes)) {
             if (isUnknownSetting(attr.name, knownField)) field[settingName(attr.name)] = attr.value;
         }

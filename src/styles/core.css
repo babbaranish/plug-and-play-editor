@@ -1277,7 +1277,8 @@
 .play-editor-content .play-editor-amp-form,
 .play-editor-content .play-editor-amp-quiz,
 .play-editor-content .play-editor-amp-feedback,
-.play-editor-content .play-editor-amp-poll {
+.play-editor-content .play-editor-amp-poll,
+.play-editor-content .play-editor-amp-booking {
   padding: 12px 14px;
   border: 1px dashed var(--pe-accent);
   border-radius: 8px;
@@ -1290,7 +1291,8 @@
 .play-editor-content .play-editor-amp-form:hover,
 .play-editor-content .play-editor-amp-quiz:hover,
 .play-editor-content .play-editor-amp-feedback:hover,
-.play-editor-content .play-editor-amp-poll:hover {
+.play-editor-content .play-editor-amp-poll:hover,
+.play-editor-content .play-editor-amp-booking:hover {
   background: rgba(59, 130, 246, 0.1);
 }
 
@@ -1309,6 +1311,11 @@
   content: attr(data-amp-poll-summary);
 }
 
+/* AMP Booking block: the same, with its summary (data-amp-booking-summary). */
+.play-editor-content .play-editor-amp-booking::before {
+  content: attr(data-amp-booking-summary);
+}
+
 /* AMP Feedback block: the same, with its summary (data-amp-feedback-summary). */
 .play-editor-content .play-editor-amp-feedback::before {
   content: attr(data-amp-feedback-summary);
@@ -1317,7 +1324,8 @@
 .play-editor-content .play-editor-amp-form::before,
 .play-editor-content .play-editor-amp-quiz::before,
 .play-editor-content .play-editor-amp-feedback::before,
-.play-editor-content .play-editor-amp-poll::before {
+.play-editor-content .play-editor-amp-poll::before,
+.play-editor-content .play-editor-amp-booking::before {
   display: block;
   margin-bottom: 8px;
   font-size: 12px;
@@ -1885,8 +1893,14 @@ select.play-editor-modal-input {
 }
 
 /* Wide dialog, for forms with lists */
+/* Wide dialogs (AMP forms, quizzes, feedback, polls, bookings): as wide as
+   the editor allows up to 960px, and nearer the top so they are taller. */
 .play-editor-modal.play-editor-modal-wide {
-  max-width: 640px;
+  max-width: 700px;
+}
+
+.play-editor-modal-backdrop.play-editor-modal-backdrop-wide {
+  padding-top: 16px;
 }
 
 /* Checkbox field: box beside its label */

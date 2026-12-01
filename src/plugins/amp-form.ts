@@ -75,8 +75,10 @@ const FIELD_TYPE_CHOICES: { value: AmpFormFieldType; label: string }[] = [
     { value: 'text', label: 'Text' },
     { value: 'email', label: 'Email' },
     { value: 'number', label: 'Number' },
+    { value: 'tel', label: 'Phone' },
     { value: 'textarea', label: 'Long text' },
     { value: 'select', label: 'Dropdown' },
+    { value: 'radio', label: 'Choice (radio buttons)' },
 ];
 
 /** A field name made from a label: "Full name" → "full_name". Starts with a letter, as names must. */
@@ -103,6 +105,7 @@ function itemFromField(field: Partial<AmpFormField>): ModalListItem {
         placeholder: field.placeholder ?? '',
         options: formatChoices(field.options),
         required: field.required ? 'true' : '',
+        half: field.width === 'half' ? 'true' : '',
     };
 }
 
@@ -110,9 +113,10 @@ function fieldFromItem(item: ModalListItem): AmpFormField {
     const type = item.type as AmpFormFieldType;
     const field: { -readonly [K in keyof AmpFormField]?: AmpFormField[K] } = { name: item.name.trim(), type };
     if (item.label.trim()) field.label = item.label.trim();
-    if (item.placeholder.trim()) field.placeholder = item.placeholder.trim();
+    if (type !== 'radio' && item.placeholder.trim()) field.placeholder = item.placeholder.trim();
     if (item.required === 'true') field.required = true;
-    if (type === 'select') field.options = parseChoices(item.options);
+    if (item.half === 'true') field.width = 'half';
+    if (type === 'select' || type === 'radio') field.options = parseChoices(item.options);
     return field as AmpFormField;
 }
 
@@ -142,10 +146,13 @@ function fieldsList(fields: readonly Partial<AmpFormField>[]): ModalListField {
             { name: 'name', label: 'Field name', placeholder: 'full_name' },
             { name: 'type', label: 'Type', type: 'select', options: FIELD_TYPE_CHOICES },
             { name: 'placeholder', label: 'Placeholder', placeholder: 'Optional' },
-            { name: 'options', label: 'Choices (comma-separated)', placeholder: 'Basic, Pro, Enterprise' },
+            { name: 'options', label: 'Choices (commas, or | if a choice has a comma)', placeholder: 'Basic, Pro, Enterprise' },
             { name: 'required', label: 'Required', type: 'checkbox' },
+            { name: 'half', label: 'Half width (two in a row)', type: 'checkbox' },
         ],
-        isFieldVisible: (item, name) => name !== 'options' || item.type === 'select',
+        // Choices for a dropdown or radio buttons; radio buttons have no placeholder.
+        isFieldVisible: (item, name) => (name === 'options' ? item.type === 'select' || item.type === 'radio'
+            : name === 'placeholder' ? item.type !== 'radio' : true),
         // The name follows the label until it's edited by hand.
         onItemChange: (item, changed, previous) => {
             if (changed !== 'label') return;

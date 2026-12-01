@@ -31,6 +31,7 @@ export type AmpIssueCode =
     | 'quiz-invalid'
     | 'feedback-invalid'
     | 'poll-invalid'
+    | 'booking-invalid'
     | 'css-important'
     | 'css-unsafe'
     | 'css-too-large';
@@ -92,6 +93,13 @@ export interface AmpContext {
     finalize(el: Element): void;
     /** Whether `node` is, or is inside, an element passed to {@link finalize}. */
     isFinalized(node: Node): boolean;
+    /**
+     * Adds rules a transformer's markup needs (e.g. how a picked choice
+     * looks: inline styles can't target `[selected]`) to the document's
+     * `<style amp-custom>`, after `options.css`. A rule added twice is kept
+     * once. Counted toward the CSS limit and checked like the rest.
+     */
+    addCss(css: string): void;
 }
 
 export interface AmpCssStats {

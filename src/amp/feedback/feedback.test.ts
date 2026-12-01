@@ -46,7 +46,7 @@ describe('validateAmpFeedbackConfig', () => {
         expect(issues.map(i => i.path)).toEqual([
             'questions[0].colour', 'questions[0].question', 'questions[0].scale', 'questions[0].lowLabel', 'questions[0].required',
         ]);
-        expect(issues[2].message).toBe('The rating must be one of stars, emoji, 1-5, 1-10, thumbs.');
+        expect(issues[2].message).toBe('The answer type must be one of stars, emoji, 1-5, 1-10, thumbs, choice, text.');
     });
 
     it('checks field names: valid, unique (defaults included), and not "comment"', () => {
@@ -78,7 +78,7 @@ describe('the stored feedback block', () => {
             '<div data-amp-rating="Would you recommend us?" data-scale="1-10" data-low-label="Not likely" data-high-label="Very likely" data-required="false"></div>',
         ]);
         expect(block.textContent).toBe('This email lets you rate us right here in an email app that supports interactive email, such as Gmail.Give feedback');
-        expect(block.getAttribute('data-amp-feedback-summary')).toBe('AMP feedback · 3 ratings · "How was the delivery?" → example.com/api/feedback');
+        expect(block.getAttribute('data-amp-feedback-summary')).toBe('AMP feedback · 3 questions · "How was the delivery?" → example.com/api/feedback');
         expect(renderAmpFeedbackBlock(one({ scale: 'emoji' }), document).getAttribute('data-amp-feedback-summary'))
             .toBe('AMP feedback · \u{1F642} Emoji (1–5) · "Q" → example.com/api/feedback');
     });
@@ -100,7 +100,7 @@ describe('the stored feedback block', () => {
         const read = readAmpFeedbackConfig(holder.firstElementChild!);
         expect('config' in read && read.config.questions).toEqual([
             // Its rating keeps the field name it was posted as.
-            { question: 'How was it?', scale: '1-10', lowLabel: 'Bad', highLabel: '', name: 'rating', required: true },
+            { question: 'How was it?', scale: '1-10', options: [], placeholder: '', lowLabel: 'Bad', highLabel: '', name: 'rating', required: true },
         ]);
     });
 
@@ -165,7 +165,7 @@ describe('renderAmpFeedback', () => {
     });
 
     it('has no 0-10 scale', () => {
-        expect(validateAmpFeedbackConfig(one({ scale: 'nps' as never }))[0].message).toBe('The rating must be one of stars, emoji, 1-5, 1-10, thumbs.');
+        expect(validateAmpFeedbackConfig(one({ scale: 'nps' as never }))[0].message).toBe('The answer type must be one of stars, emoji, 1-5, 1-10, thumbs, choice, text.');
     });
 
     it('lays numbers out as one row of equal boxes, five of them not full width', () => {

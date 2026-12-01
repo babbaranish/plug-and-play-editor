@@ -8,7 +8,10 @@
  * `action` as an AMP form POST, and your backend does the work there.
  */
 
-export type AmpFormFieldType = 'text' | 'email' | 'number' | 'select' | 'textarea';
+/** `tel`: a phone number box. `radio`: one choice from `options`, as radio buttons. */
+export type AmpFormFieldWidth = 'full' | 'half';
+
+export type AmpFormFieldType = 'text' | 'email' | 'number' | 'tel' | 'select' | 'radio' | 'textarea';
 
 export interface AmpFormSelectOption {
     readonly label: string;
@@ -20,10 +23,15 @@ export interface AmpFormField {
     readonly name: string;
     readonly type: AmpFormFieldType;
     readonly label?: string;
-    /** Not used by `select`; there, it becomes a disabled first option instead. */
+    /** Not used by `radio`. In a `select`, it becomes a disabled first option instead. */
     readonly placeholder?: string;
     readonly required?: boolean;
-    /** Choices for a `select`: strings (label and value alike) or `{ label, value }`. Only for `select`. */
+    /**
+     * `'half'`: shares a row with the half-width field next to it (two to a
+     * row; on a narrow screen they stack). Default `'full'`: a row of its own.
+     */
+    readonly width?: AmpFormFieldWidth;
+    /** Choices for a `select` or `radio`: strings (label and value alike) or `{ label, value }`. Only for those two. */
     readonly options?: readonly (string | AmpFormSelectOption)[];
 }
 
@@ -96,6 +104,7 @@ export interface NormalizedAmpFormField {
     readonly label: string;
     readonly placeholder: string;
     readonly required: boolean;
+    readonly width: AmpFormFieldWidth;
     readonly options: readonly AmpFormSelectOption[];
 }
 

@@ -96,6 +96,18 @@ export type { AmpPollPluginOptions } from './plugins/amp-poll';
 export { validateAmpPollConfig } from './amp/poll/pollValidator';
 export { AmpPollConfigError } from './amp/poll/pollConfig';
 export type { AmpPollConfig, AmpPollConfigIssue } from './amp/poll/types';
+export {
+    AmpBookingPlugin,
+    createAmpBookingPlugin,
+    addAmpBooking,
+    updateAmpBooking,
+    AMP_BOOKING_INSERT_COMMAND,
+    AMP_BOOKING_UPDATE_COMMAND
+} from './plugins/amp-booking';
+export type { AmpBookingPluginOptions } from './plugins/amp-booking';
+export { validateAmpBookingConfig } from './amp/booking/bookingValidator';
+export { AmpBookingConfigError } from './amp/booking/bookingConfig';
+export type { AmpBookingConfig, AmpBookingConfigIssue } from './amp/booking/types';
 export { AMP_FORM_FONTS } from './amp/forms/formStyle';
 export { validateAmpFormConfig } from './amp/forms/formValidator';
 export { AmpFormConfigError } from './amp/forms/formConfig';

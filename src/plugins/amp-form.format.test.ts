@@ -122,7 +122,7 @@ describe('editing the format by hand', () => {
         expect(r.valid).toBe(false);
         expect(r.issues.map(i => i.message)).toEqual([
             'Form 1: action: The endpoint "http://example.com/x" uses http. AMP email forms can only post to https.',
-            'Form 1: fields[0].type: Field type must be one of text, email, number, select, textarea.',
+            'Form 1: fields[0].type: Field type must be one of text, email, number, tel, select, radio, textarea.',
         ]);
     });
 
